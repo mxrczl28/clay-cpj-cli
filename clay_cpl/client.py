@@ -17,6 +17,7 @@ from .config import (
     MAX_RETRIES,
     RETRY_BACKOFF,
     get_workspace_id,
+    open_url,
 )
 from .exceptions import ClayAPIError, ClayAuthError
 
@@ -53,7 +54,7 @@ class ClayClient:
         req = urllib.request.Request(url, data=data, headers=self._headers(), method=method)
 
         try:
-            with urllib.request.urlopen(req, timeout=CLAY_HTTP_TIMEOUT) as resp:
+            with open_url(req, timeout=CLAY_HTTP_TIMEOUT) as resp:
                 raw = resp.read().decode()
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as e:

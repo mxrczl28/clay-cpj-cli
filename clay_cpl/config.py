@@ -2,6 +2,7 @@
 
 import json
 import os
+import urllib.request
 from pathlib import Path
 
 
@@ -37,6 +38,45 @@ CLAY_CPL_DIR = Path.home() / ".clay-cpl"
 CREDENTIALS_FILE = CLAY_CPL_DIR / "credentials.json"
 SESSION_FILE = CLAY_CPL_DIR / "session.json"
 RUNS_DIR = CLAY_CPL_DIR / "runs"
+# Optional HTTP(S) proxy for every Clay request this tool sends, one URL like
+# http://user:pass@host:port. Since 2026-12-04 Clay puts an AWS WAF challenge in
+# front of the search action (HTTP 405, header x-clay-waf-action: challenge) for
+# requests from data-center addresses; from a normal ISP address it passes.
+# CLAY_CPL_PROXY overrides the file; CLAY_CPL_PROXY=off disables both.
+PROXY_FILE = CLAY_CPL_DIR / "proxy"
+
+
+def get_proxy_url():
+    value = os.environ.get("CLAY_CPL_PROXY")
+    if value is None and PROXY_FILE.exists():
+        try:
+            value = PROXY_FILE.read_text().strip()
+        except OSError:
+            value = None
+    if not value or value.lower() == "off":
+        return None
+    return value
+
+
+_opener = None
+
+
+def open_url(req, timeout):
+    """urllib.request.urlopen, routed through the Clay proxy when one is set.
+
+    The proxy applies only to this tool's own Clay requests, not to other
+    HTTPS traffic of a process that imports clay_cpl.
+    """
+    global _opener
+    if _opener is None:
+        proxy = get_proxy_url()
+        if proxy:
+            _opener = urllib.request.build_opener(
+                urllib.request.ProxyHandler({"http": proxy, "https": proxy})
+            )
+        else:
+            _opener = urllib.request.build_opener()
+    return _opener.open(req, timeout=timeout)
 
 
 def ensure_clay_cpl_dir():
