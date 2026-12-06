@@ -249,7 +249,9 @@ class BaseSearch:
             },
         }
         resp = self.client.post(
-            f"{self.client.workspace_id}/ai-generation/chat-conversation",
+            # Clay moved this route under /workspaces/ with the frontend release
+            # of 2026-12-04; the old /{workspaceId}/... path answers 404 NoMatchingURL.
+            f"workspaces/{self.client.workspace_id}/ai-generation/chat-conversation",
             body,
         )
         return resp["conversationId"]
