@@ -21,6 +21,7 @@ from .config import (
     ensure_clay_cpl_dir,
     get_credentials,
     get_session_cookie,
+    open_url,
 )
 from .exceptions import ClayAuthError
 
@@ -123,7 +124,7 @@ class SessionManager:
         )
 
         try:
-            with urllib.request.urlopen(req, timeout=CLAY_HTTP_TIMEOUT) as resp:
+            with open_url(req, timeout=CLAY_HTTP_TIMEOUT) as resp:
                 # Extract the session cookie from Set-Cookie headers. Clay renamed
                 # it to "__Host-claysession" (Oct 2026); accept both names and keep
                 # the Cloudflare cookie "__cf_bm" that the login response sets.

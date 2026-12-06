@@ -177,3 +177,14 @@ Use `table export` after a detached or timed-out full-mode run completes in Clay
 clay-cpl table export <table_id> --entity jobs --output sqlite -f jobs.db
 clay-cpl table export <table_id> --entity people --output json -f people.json
 ```
+
+## Proxy for Clay requests
+
+Since 2026-12-04 Clay answers the search action from data-center addresses (for example a Hetzner server) with `HTTP 405` and the header `x-clay-waf-action: challenge`. From a normal ISP address the same request passes. To run searches from a server, route this tool's Clay requests through a static ISP proxy:
+
+```bash
+umask 077; echo 'http://USER:PASS@HOST:PORT' > ~/.clay-cpl/proxy
+```
+
+- `CLAY_CPL_PROXY=<url>` overrides the file for one call, `CLAY_CPL_PROXY=off` disables the proxy.
+- Only the requests `clay-cpl` itself sends go through the proxy. Other HTTPS traffic of a process that imports `clay_cpl` stays direct.
