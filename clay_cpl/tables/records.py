@@ -2,6 +2,8 @@
 
 import time
 
+from ..exceptions import ClayAPIError
+
 from ..client import ClayClient
 from ..config import BULK_FETCH_BATCH_SIZE
 from ..models import Person, _stringify
@@ -20,7 +22,7 @@ class RecordFetcher:
         )
         return resp["results"]
 
-    def bulk_fetch(self, table_id: str, record_ids: list) -> list:
+    def bulk_fetch(self, table_id: str, record_ids: list, source_field=None) -> list:
         """Fetch raw records in batches of BULK_FETCH_BATCH_SIZE.
 
         Sleeps 0.1s between batches to stay under rate limits.
@@ -33,10 +35,13 @@ class RecordFetcher:
                 f"tables/{table_id}/bulk-fetch-records",
                 {
                     "recordIds": batch,
-                    "includeExternalContentFieldIds": [],
+                    "includeExternalContentFieldIds": [source_field] if source_field else [],
                 },
             )
-            all_records.extend(resp.get("results", []))
+            rows = resp["results"]
+            if source_field and (len(rows) != len(batch) or {r["id"] for r in rows} != set(batch)):
+                raise ClayAPIError(f"Incomplete record batch from table {table_id}")
+            all_records.extend(rows)
             # Rate-limit courtesy pause between batches.
             if i + BULK_FETCH_BATCH_SIZE < len(record_ids):
                 time.sleep(0.1)

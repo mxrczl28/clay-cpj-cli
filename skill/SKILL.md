@@ -66,10 +66,10 @@ All entity searches support:
 | `--wait-timeout N` | Seconds to wait for full-mode Clay runs before returning pending |
 | `--detach` | Create the Clay table and exit immediately without waiting |
 | `--quiet`, `-q` | Suppress progress |
-| `--inputs-json` | Exact raw Clay source inputs |
-| `--inputs-file` | JSON file with exact raw Clay source inputs |
+| `--inputs-json` | Clay filter object |
+| `--inputs-file` | JSON file with a Clay filter object |
 
-Raw inputs replace typed filter construction. Only mode, output, cleanup, and client-side limit remain CLI-controlled.
+Raw inputs replace typed filter construction. Companies and people use upgraded search. Unsupported active filters fail. For a full import the smaller of the JSON and CLI limits applies. Split searches above 50,000 rows. Clay meters these imports separately from the public Search API. Preview totals may be estimates. Use full mode for domains and other source details. Domain filters match the current role, and per-company limits apply per Clay company ID. A single domain may cover multiple entities.
 
 Full-mode searches persist workbook, table, view, and source IDs to `~/.clay-cpl/runs/` as soon as the Clay table is created. A wait timeout means the remote Clay run is still pending, not failed.
 
@@ -99,5 +99,5 @@ clay-cpl table delete <table_id>
 - Use `--mode full --cleanup` for production searches that must be complete.
 - Use `--detach` or a short `--wait-timeout` for long-running full-mode searches, then export with `table export` after Clay finishes.
 - Use preview for filter validation and small smoke tests.
-- Use `--inputs-json` or `--inputs-file` when exact Clay UI payload parity matters.
+- Use `--inputs-json` or `--inputs-file` for CPJ filters with embedded commas.
 - Do not commit credentials, cookies, session files, workspace-specific artifacts, or exported Clay data.

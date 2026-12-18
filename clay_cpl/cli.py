@@ -247,6 +247,11 @@ def cmd_entity_search(args):
         identifiers.extend(domains)
         filters.company_identifier = identifiers
 
+    if entity == "people" and filters.raw_inputs is None:
+        if not identifiers and any(v is not None for v in (args.domains_file, args.from_company_table, args.domains, args.company_identifier)):
+            raise SystemExit("error: empty company list, refusing an unscoped people search")
+        filters.company_identifier = identifiers
+
     client = ClayClient()
     searcher = SEARCH_CLASSES[entity](client)
     quiet = getattr(args, "quiet", False)
@@ -427,9 +432,7 @@ def cmd_table_export(args):
             _progress(f"  Clay record count: {table.record_count}")
 
     fetcher = RecordFetcher(client)
-    raw_records = fetcher.fetch_all(args.table_id, view_id, limit=args.limit)
-    field_mapping = manager.get_field_mapping(args.table_id, searcher.field_name_map())
-    records = RecordFetcher.parse_records(raw_records, field_mapping, searcher.RECORD_CLASS)
+    records = searcher.fetch_records(fetcher, manager, args.table_id, view_id, limit=args.limit)
     output_path = _write_output(records, args, args.entity)
     manifest_path = find_run_manifest_by_table_id(args.table_id)
     update_run_manifest(
@@ -682,11 +685,17 @@ def _load_identifiers(args, entity):
         if raw:
             identifiers.extend(_split(raw))
     if getattr(args, "domains_file", None):
-        with open(args.domains_file) as f:
-            reader = csv.reader(f)
-            for row in reader:
-                if row and row[0].strip() and not row[0].lower().startswith("domain"):
-                    identifiers.append(row[0].strip())
+        with open(args.domains_file, encoding="utf-8-sig", newline="") as f:
+            column = 0
+            for index, row in enumerate(csv.reader(f)):
+                if index == 0:
+                    header = [v.strip().lower() for v in row]
+                    field = next((v for v in ("domain", "company_domain", "company domain", "domains") if v in header), None)
+                    if field:
+                        column = header.index(field)
+                        continue
+                if len(row) > column and row[column].strip():
+                    identifiers.append(row[column].strip())
     return list(dict.fromkeys(identifiers))
 
 
@@ -759,8 +768,8 @@ def _add_shared_search_args(parser):
     parser.add_argument("--wait-timeout", type=int, default=DEFAULT_POLL_TIMEOUT, help="Seconds to wait for full-mode Clay runs")
     parser.add_argument("--detach", action="store_true", help="Create the Clay table and exit without waiting")
     parser.add_argument("--quiet", "-q", action="store_true", help="Suppress progress output")
-    parser.add_argument("--inputs-json", help="Exact raw Clay source inputs JSON object")
-    parser.add_argument("--inputs-file", help="File containing exact raw Clay source inputs JSON object")
+    parser.add_argument("--inputs-json", help="Clay filter JSON object (replaces typed filters)")
+    parser.add_argument("--inputs-file", help="File containing Clay filter JSON")
 
 
 def _add_typed_args(parser, entity):

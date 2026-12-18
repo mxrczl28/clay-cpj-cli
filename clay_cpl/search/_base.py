@@ -56,7 +56,7 @@ class BaseSearch:
 
         use_preview = self._resolve_mode(mode, limit)
         if use_preview:
-            return self._run_preview(identifiers, filters, limit, on_progress)
+            return self._run_preview(identifiers, filters, limit, on_progress, auto=mode == "auto")
         return self._full_search(
             identifiers,
             filters,
@@ -106,7 +106,7 @@ class BaseSearch:
         count = result.get(self.COUNT_PATH)
         return task_id, records, count
 
-    def _run_preview(self, identifiers, filters, limit, on_progress):
+    def _run_preview(self, identifiers, filters, limit, on_progress, auto=False):
         on_progress(f"Running {self.ENTITY} preview search...")
         _, records, count = self._preview_search(identifiers, filters, limit)
         on_progress(f"Preview complete - {len(records)} results.")
@@ -117,7 +117,7 @@ class BaseSearch:
             entity=self.ENTITY,
         )
 
-    def _full_search(self, identifiers, filters, limit, cleanup, wait_timeout, detach, on_progress):
+    def _start_full(self, identifiers, filters, limit, on_progress):
         on_progress("Step 1/6: Creating conversation...")
         conversation_id = self._create_conversation(filters)
 
@@ -133,7 +133,10 @@ class BaseSearch:
         self._assert_preview_healthy(task_id, preview_records, on_progress)
 
         on_progress("Step 3/6: Creating table...")
-        table_meta = self._create_table(identifiers, filters, limit, conversation_id, task_id)
+        return self._create_table(identifiers, filters, limit, conversation_id, task_id)
+
+    def _full_search(self, identifiers, filters, limit, cleanup, wait_timeout, detach, on_progress):
+        table_meta = self._start_full(identifiers, filters, limit, on_progress)
         table_id = table_meta["tableId"]
         view_id = table_meta["viewId"]
         source_id = table_meta["sourceId"]
@@ -173,8 +176,8 @@ class BaseSearch:
                 manifest_path=str(manifest_path),
             )
 
-        on_progress("Step 4/6: Polling for source run completion...")
-        status = self._poll_source(source_id, wait_timeout, on_progress)
+        on_progress("Polling for source run completion...")
+        status, expected = self._poll_source(source_id, wait_timeout, on_progress)
         if status != "SUCCESS":
             update_run_manifest(manifest_path, status=status.lower())
             on_progress(f"Remote run still pending after {wait_timeout}s.")
@@ -193,14 +196,20 @@ class BaseSearch:
                 manifest_path=str(manifest_path),
             )
 
-        on_progress("Step 5/6: Fetching records...")
-        fetcher = RecordFetcher(self.client)
+        on_progress("Fetching records...")
         manager = TableManager(self.client)
-        raw_records = fetcher.fetch_all(table_id, view_id)
-        field_mapping = manager.get_field_mapping(table_id, self.field_name_map())
-        records = RecordFetcher.parse_records(raw_records, field_mapping, self.RECORD_CLASS)
+        records = self.fetch_records(RecordFetcher(self.client), manager, table_id, view_id)
+        if self.ENTITY != "jobs" and (not records or len(records) != expected):
+            update_run_manifest(manifest_path, status="count_mismatch")
+            raise ClayAPIError(f"Expected {expected} rows, fetched {len(records)}. "
+                               f"Kept table {table_id} for inspection.")
+        if self.ENTITY != "jobs" and len(records) >= 50000 and (limit is None or limit > 50000):
+            raw_limit = (filters.raw_inputs or {}).get("limit")
+            if raw_limit is None or raw_limit > 50000:
+                update_run_manifest(manifest_path, status="possibly_truncated")
+                raise ClayAPIError(f"Table {table_id} reached the 50,000 row cap. Split the search.")
         records = self._apply_client_limit(records, limit)
-        on_progress(f"Step 6/6: Fetched {len(records)} records.")
+        on_progress(f"Fetched {len(records)} records.")
 
         if cleanup:
             on_progress("Cleaning up - deleting table...")
@@ -328,7 +337,7 @@ class BaseSearch:
                             "zurueckgefallen statt die Suche auszufuehren. "
                             "NICHT als leeres Suchergebnis interpretieren.",
                             status_code=None, response_body=msg)
-                    return status
+                    return status, added
                 if status in ("ERROR", "FAILED"):
                     msg = runs[0].get("message", "Unknown error")
                     raise ClayAPIError(
@@ -339,7 +348,12 @@ class BaseSearch:
                 on_progress(f"  Status: {status} - waiting...")
             time.sleep(DEFAULT_POLL_INTERVAL)
 
-        return last_status
+        return last_status, None
+
+    def fetch_records(self, fetcher, manager, table_id, view_id, limit=None):
+        raw = fetcher.fetch_all(table_id, view_id, limit=limit)
+        mapping = manager.get_field_mapping(table_id, self.field_name_map())
+        return RecordFetcher.parse_records(raw, mapping, self.RECORD_CLASS)
 
     def field_name_map(self):
         return {field["name"]: field["attr"] for field in self.OUTPUT_FIELDS}

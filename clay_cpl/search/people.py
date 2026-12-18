@@ -1,11 +1,11 @@
 """People search via Clay's Companies, People, Jobs source."""
 
 from ..models import PersonRecord, SearchFilters, _stringify
-from ._base import BaseSearch
+from .upgraded import UpgradedSearch
 
 
-class PeopleSearch(BaseSearch):
-    """Search for people using Clay's Mixrank CPJ source."""
+class PeopleSearch(UpgradedSearch):
+    """Search for people using Clay's upgraded search."""
 
     ENTITY = "people"
     SOURCE_TYPE = "people"
@@ -108,6 +108,13 @@ class PeopleSearch(BaseSearch):
         }
 
     def parse_preview_record(self, raw):
+        # The profile's latest role can differ from the experience that
+        # matched the search (e.g. a second current job or a board seat).
+        matches = raw.get("matched_experiences") or []
+        if matches and isinstance(matches[0], list) and len(matches[0]) >= 4:
+            employer, title, _, start = matches[0][:4]
+            raw = dict(raw, latest_experience_company=employer, latest_experience_title=title,
+                       latest_experience_start_date=start)
         return PersonRecord(
             first_name=_stringify(raw.get("first_name")),
             last_name=_stringify(raw.get("last_name")),
