@@ -8,14 +8,14 @@ import time
 from ..enums import SIZE_LABEL_TO_CODE, SIZE_CODE_TO_LABEL
 from ..exceptions import ClayAPIError
 from ..models import CompanyRecord, _stringify
-from ._base import BaseSearch
+from .upgraded import UpgradedSearch
 
 _SCHEMA_CACHE = os.path.expanduser("~/.clay-cpl/cache/companies-action-schema.json")
 _SCHEMA_TTL = 7 * 24 * 3600
 
 
-class CompanySearch(BaseSearch):
-    """Search for companies using Clay's Mixrank CPJ source."""
+class CompanySearch(UpgradedSearch):
+    """Search for companies using Clay's upgraded search."""
 
     ENTITY = "companies"
     SOURCE_TYPE = "companies"
@@ -67,7 +67,8 @@ class CompanySearch(BaseSearch):
         try:
             if os.path.exists(_SCHEMA_CACHE) and \
                     time.time() - os.path.getmtime(_SCHEMA_CACHE) < _SCHEMA_TTL:
-                return json.load(open(_SCHEMA_CACHE))
+                with open(_SCHEMA_CACHE) as cached:
+                    return json.load(cached)
         except Exception:
             pass
         r = self.client.get(f"actions?workspaceId={self.client.workspace_id}")
@@ -80,7 +81,8 @@ class CompanySearch(BaseSearch):
                 schema[par["name"]] = opts
         try:
             os.makedirs(os.path.dirname(_SCHEMA_CACHE), exist_ok=True)
-            json.dump(schema, open(_SCHEMA_CACHE, "w"))
+            with open(_SCHEMA_CACHE, "w") as cached:
+                json.dump(schema, cached)
         except Exception:
             pass
         return schema
@@ -157,6 +159,8 @@ class CompanySearch(BaseSearch):
             "resolved_domain_redirects": filters.resolved_domain_redirects[0] if filters.resolved_domain_redirects else None,
             "limit": limit,
         }
+        if identifiers or filters.company_identifier:
+            inputs["company_identifier"] = filters.company_identifier or identifiers
         self._validate_inputs(inputs)
         return inputs
 

@@ -1,11 +1,11 @@
 """People search via Clay's Companies, People, Jobs source."""
 
 from ..models import PersonRecord, SearchFilters, _stringify
-from ._base import BaseSearch
+from .upgraded import UpgradedSearch
 
 
-class PeopleSearch(BaseSearch):
-    """Search for people using Clay's Mixrank CPJ source."""
+class PeopleSearch(UpgradedSearch):
+    """Search for people using Clay's upgraded search."""
 
     ENTITY = "people"
     SOURCE_TYPE = "people"

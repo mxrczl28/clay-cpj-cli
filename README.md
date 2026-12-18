@@ -66,7 +66,13 @@ All three search commands support:
 --inputs-file inputs.json
 ```
 
-`--inputs-json` and `--inputs-file` pass exact raw Clay source inputs. When used, typed filters are ignored and only mode, output, cleanup, and client-side limiting remain CLI-controlled.
+Company and people searches use Clay's upgraded Find Leads query language and table import. Jobs keep the original source. No public Search API key or enrichment step is used. Clay tracks imported entities against a separate workspace allowance. These internal routes can change.
+
+`--inputs-json` and `--inputs-file` accept CPJ filter objects instead of typed filters. For companies and people the smaller of the JSON and CLI limits applies. Unsupported active filters fail explicitly. Use JSON for industry names or titles containing commas.
+
+Previews return at most 50 sample records. For Python callers, `count(identifiers, filters)` counts the rows of a complete preview and uses Clay's estimate for a partial preview. The estimate can differ in either direction from the full table. Use `--mode full` for actual rows, including domains. Split searches above 50,000 rows. Export reads the source field, checks each batch and compares the full result with the number of rows Clay wrote before cleanup.
+
+Output columns are stable but coverage has changed. Companies have a primary industry, size bracket and headquarters when available. The new source does not supply the old website, specialties, employee count or follower count. People use the matching role for title, employer, domain and start month.
 
 Full-mode searches create durable Clay workbooks and tables before local polling starts. If `--wait-timeout` is reached, the CLI exits successfully with the remote run marked pending and writes a non-secret run manifest to `~/.clay-cpl/runs/`. Use `--detach` to create the Clay table and exit immediately without waiting.
 
@@ -96,19 +102,13 @@ clay-cpl people search \
   --cleanup
 ```
 
-Current Clay schema flags are exposed by exact input name, converted to kebab case, for example:
+Use `--title-mode smart` for semantic expansion, `contain` for whole tokens or `exact` for exact job titles. Company domains apply to the matching current role. A domain can match multiple entities. `--limit-per-company` applies per Clay company ID, so a group domain may return more people. Use separate searches for domains and LinkedIn company URLs. `--domains-file` accepts a domain column or a plain list.
 
-```bash
---company-identifier openai.com
---job-title-seniority-levels-v2 executive,manager
---job-title-include-past-experiences true
---job-description-include-past-experiences true
---limit-per-company 3
-```
+Use structured location filters, titles, seniority levels, company sizes and industries. Legacy job functions, profile-wide keywords, certifications and past roles combined with company identifiers have no direct translation here.
 
 ## Company Search
 
-Companies expose the current Clay source inputs as typed flags, including country, type, size, funding, revenue, headcount, industry, description, location, AI-derived industry and business filters, technographics, domain flags, and limit.
+Use country, city, state, region, postal code, type, size, revenue, headcount, industry, description or AI-derived filters. Add `--location-headquarters-only` for the main office. Legacy funding, domain status, free-text locations and technology filters are unsupported.
 
 Examples:
 
