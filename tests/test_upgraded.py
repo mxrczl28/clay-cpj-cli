@@ -81,6 +81,21 @@ class RunTests(unittest.TestCase):
         with self.assertRaises((ClayAPIError, KeyError)):
             self.search.count([], self.f)
 
+    def test_partial_auto_is_not_a_complete_export(self):
+        row = dict(id=17, latest_experience_title="Volunteer",
+                   matched_experiences=[["Acme", "Director", "", "2025-03", "", True]])
+        self.client.post.return_value = preview([row], 40, "partial")
+        with self.assertRaisesRegex(ClayAPIError, "Partial preview"):
+            self.search.search(filters=self.f, limit=50)
+        self.assertEqual(self.client.post.call_count, 1)
+        result = self.search.search(filters=self.f, mode="preview", limit=50)
+        self.assertEqual(result.total_count, 40)
+        self.assertEqual(result.records[0].job_title, "Director")
+        self.assertEqual(result.records[0].company_name, "Acme")
+        self.assertEqual(len(self.search.search(filters=self.f, limit=1).records), 1)
+        self.client.post.return_value = preview([row], 0)
+        self.assertEqual(len(self.search.search(filters=self.f, limit=50).records), 1)
+
     def test_company_source(self):
         r = CompanySearch(None)._parse_source(dict(name="Acme", size="201-500", industry="Automotive",
             primary_location={"country": "Germany", "city": "Berlin"}, clay_metadata={"clay_company_id": 45}))

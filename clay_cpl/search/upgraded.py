@@ -1,5 +1,6 @@
 """Find Leads search and table export for companies and people."""
 from ..exceptions import ClayAPIError
+from ..models import SearchResult
 from ._base import BaseSearch
 from .dsl import query
 
@@ -19,33 +20,41 @@ class UpgradedSearch(BaseSearch):
         except ClayAPIError as exc:
             if (exc.status_code == 400 and inputs.get("company_identifier")
                     and "No matching companies found for the provided identifiers" in str(exc)):
-                return [], 0
+                return [], 0, False
             raise
         rows = result["rows"]
         if result.get("rowCount") != len(rows):
             raise ClayAPIError("Missing or incomplete upgraded search preview")
         if result.get("previewCoverage") == "complete":
-            return rows, len(rows)
+            return rows, len(rows), False
         estimate = result.get("totalCount")
         if result.get("previewCoverage") != "partial" or type(estimate) is not int or estimate < 0:
             raise ClayAPIError("Missing or invalid upgraded search coverage or estimate")
-        return rows, max(len(rows), estimate)
+        return rows, max(len(rows), estimate), True
 
     def count(self, identifiers, filters):
         """Use actual matches when complete and Clay's estimate otherwise."""
         return self._preview(self.build_inputs(identifiers, filters, None))[1]
 
-    def _preview_search(self, identifiers, filters, limit):
+    def _run_preview(self, identifiers, filters, limit, on_progress, auto=False):
         inputs = self.build_inputs(identifiers, filters, None)
-        rows, count = self._preview(inputs)
+        rows, count, partial = self._preview(inputs)
         cap = min(50, limit if limit is not None else 50, inputs.get("limit") or 50)
+        if partial and auto and len(rows) < cap:
+            raise ClayAPIError(f"Partial preview returned only {len(rows)} of {cap} requested rows. "
+                               "Use --mode full for a table import or --mode preview for a sample.")
         records = [self.parse_preview_record(dict(r, **{self.ID_PATH: r["id"]})) for r in rows[:cap]]
-        return None, records, count
+        on_progress(f"Preview: {len(records)} rows, {'about ' if partial else ''}{count} matches.")
+        return SearchResult(records=records, total_count=count, mode="preview", entity=self.ENTITY)
+
+    def _preview_search(self, identifiers, filters, limit):
+        result = self._run_preview(identifiers, filters, limit, lambda _: None)
+        return None, result.records, result.total_count
 
     def _start_full(self, identifiers, filters, limit, on_progress):
         inputs = self.build_inputs(identifiers, filters, None)
         statement = query(self.ENTITY, inputs, limit)
-        _, count = self._preview(inputs)
+        _, count, _ = self._preview(inputs)
         if not count:
             raise ClayAPIError("No matching records. No Clay table created.")
         if min(count, limit or count, inputs.get("limit") or count) > 50000:

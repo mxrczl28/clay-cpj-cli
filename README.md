@@ -70,7 +70,7 @@ Company and people searches use Clay's upgraded Find Leads query language and ta
 
 `--inputs-json` and `--inputs-file` accept CPJ filter objects instead of typed filters. For companies and people the smaller of the JSON and CLI limits applies. Unsupported active filters fail explicitly. Use JSON for industry names or titles containing commas.
 
-Previews return at most 50 sample records. For Python callers, `count(identifiers, filters)` counts the rows of a complete preview and uses Clay's estimate for a partial preview. The estimate can differ in either direction from the full table. Use `--mode full` for actual rows, including domains. Split searches above 50,000 rows. Export reads the source field, checks each batch and compares the full result with the number of rows Clay wrote before cleanup.
+Previews return at most 50 sample records. In auto mode, a partial preview shorter than the requested sample stops with instructions to choose full import or explicit preview. For Python callers, `count(identifiers, filters)` counts the rows of a complete preview and uses Clay's estimate for a partial preview. The estimate can differ in either direction from the full table. Use `--mode full` for actual rows, including domains. Split searches above 50,000 rows. Export reads the source field, checks each batch and compares the full result with the number of rows Clay wrote before cleanup.
 
 Output columns are stable but coverage has changed. Companies have a primary industry, size bracket and headquarters when available. The new source does not supply the old website, specialties, employee count or follower count. People use the matching role for title, employer, domain and start month.
 

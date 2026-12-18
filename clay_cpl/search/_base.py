@@ -56,7 +56,7 @@ class BaseSearch:
 
         use_preview = self._resolve_mode(mode, limit)
         if use_preview:
-            return self._run_preview(identifiers, filters, limit, on_progress)
+            return self._run_preview(identifiers, filters, limit, on_progress, auto=mode == "auto")
         return self._full_search(
             identifiers,
             filters,
@@ -106,7 +106,7 @@ class BaseSearch:
         count = result.get(self.COUNT_PATH)
         return task_id, records, count
 
-    def _run_preview(self, identifiers, filters, limit, on_progress):
+    def _run_preview(self, identifiers, filters, limit, on_progress, auto=False):
         on_progress(f"Running {self.ENTITY} preview search...")
         _, records, count = self._preview_search(identifiers, filters, limit)
         on_progress(f"Preview complete - {len(records)} results.")
